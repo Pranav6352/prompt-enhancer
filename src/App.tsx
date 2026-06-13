@@ -35,6 +35,7 @@ import {
   Download
 } from "lucide-react";
 import { LLMTarget, PromptFramework, HistoryItem, ThemePalette } from "./types";
+import { scanForTypos, localAutocorrect } from "./lib/autocorrect";
 
 const TEMPLATES = [
   {
@@ -86,6 +87,161 @@ export default function App() {
   const [activeTheme, setActiveTheme] = useState<ThemePalette>("lavender");
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
   const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(true);
+
+  // Connection & API Tuning Configs
+  const [apiEndpoint, setApiEndpoint] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem("prompt_enhancer_api_endpoint");
+      if (saved !== null) return saved;
+    } catch (_) {}
+    
+    const isMobileApp = typeof window !== "undefined" && (
+      window.location.protocol.startsWith("capacitor") || 
+      window.location.protocol.startsWith("http-capacitor") ||
+      (window.location.hostname === "localhost" && !window.location.port)
+    );
+    if (isMobileApp) {
+      return "https://ais-pre-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app";
+    }
+    return "";
+  });
+
+  const [forceLocalEngine, setForceLocalEngine] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("prompt_enhancer_force_local");
+      return saved === "true";
+    } catch (_) {
+      return false;
+    }
+  });
+
+  const [showSettings, setShowSettings] = useState<boolean>(false);
+  const [tempApiEndpoint, setTempApiEndpoint] = useState<string>(apiEndpoint);
+  const [tempForceLocal, setTempForceLocal] = useState<boolean>(forceLocalEngine);
+
+  useEffect(() => {
+    if (showSettings) {
+      setTempApiEndpoint(apiEndpoint);
+      setTempForceLocal(forceLocalEngine);
+    }
+  }, [showSettings, apiEndpoint, forceLocalEngine]);
+
+  const handleLocalEnhance = (customPrompt: string, targetLlm: string, selectedTone: string, activeFramework: string) => {
+    const words = customPrompt.match(/\[[a-zA-Z0-9_.-]+\]/g) || [];
+    const extractedVars = Array.from(new Set(words.map(w => w.replace(/[\[\]]/g, ""))));
+    
+    if (extractedVars.length === 0) {
+      const lower = customPrompt.toLowerCase();
+      if (lower.includes("email") || lower.includes("letter") || lower.includes("apolog") || lower.includes("delay")) {
+        extractedVars.push("project_name", "client_name", "reason_for_delay");
+      } else if (lower.includes("code") || lower.includes("software") || lower.includes("function") || lower.includes("bug")) {
+        extractedVars.push("language", "input_data", "expected_behavior");
+      } else if (lower.includes("writing") || lower.includes("story") || lower.includes("blog") || lower.includes("article")) {
+        extractedVars.push("target_audience", "main_topic", "key_points");
+      } else {
+        extractedVars.push("topic", "context_details", "extra_criteria");
+      }
+    }
+
+    let variableInjectionsText = "";
+    extractedVars.forEach(v => {
+      variableInjectionsText += `- [${v}]: Inject details for ${v.replace(/_/g, " ")}.\n`;
+    });
+
+    const targetLabel = targetLlm === "gemini" ? "Google Gemini multi-step logical reasoning" 
+                        : targetLlm === "claude" ? "Anthropic Claude precise contextual bounds"
+                        : targetLlm === "chatgpt" ? "OpenAI ChatGPT directive execution"
+                        : "custom artistic parameters";
+
+    let localEnhanced = "";
+    let localInstruction = "";
+    const summary: string[] = [
+      `Structured with '${activeFramework}' layout using PromptLift Local Client-Side Optimizer.`,
+      `Tuned communication levels for ${selectedTone.toUpperCase()} metrics.`,
+      `Successfully generated dynamic parameters: ${extractedVars.map(v => `[${v}]`).join(", ")} for live testing.`,
+      `Configured custom directives optimized for ${targetLabel} context to prevent response degradation.`
+    ];
+
+    if (activeFramework === "role_action") {
+      localEnhanced = `## Role
+Act as a professional and elite specialist tuned for high-integrity ${selectedTone} execution.
+
+## Context
+You are tasked with executing tasks related to: "${customPrompt}"
+
+## Objective
+Formulate a highly polished response by dynamically injecting and processing these key parameters:
+${variableInjectionsText}
+
+## Constraints
+- Adopt a clear, highly ${selectedTone} communicative voice.
+- Ensure formatting is exceptionally structured and direct. Do not omit crucial parameters.
+- Fit perfectly within high-performance constraint boundaries.`;
+
+      localInstruction = `You are a helpful expert specialist aiding the user with ${selectedTone} structured tasks.`;
+    } else if (activeFramework === "few_shot") {
+      localEnhanced = `### Instructions & Persona
+Act as an expert assistant. Tailor the response style to be ${selectedTone}.
+
+### Dynamic Variables
+Please substitute the following variables into your processing environment:
+${variableInjectionsText}
+
+### Inputs
+Original Concept: ${customPrompt}
+
+### Examples
+### Input Example 1
+Context: Input parameters with variables populated.
+Expected Output: [An elite ${selectedTone} response executing the task with details]`;
+
+      localInstruction = `You are a few-shot learning optimizer specialized in executing ${selectedTone} examples.`;
+    } else if (activeFramework === "academic") {
+      localEnhanced = `# Academic Research Prospectus & Inquiry Frame
+
+## 1. Context & Theoretical Foundation
+You are operating within an academic and scholarly research context. The main core focus area is: "${customPrompt}"
+
+## 2. Dynamic Variables & Grounding Parameters
+Please incorporate these parameters rigorously in your analysis and review:
+${variableInjectionsText}
+
+## 3. Methodological Demands & Critique
+- Apply standard peer-reviewed literature rigor to outline analytical arguments.
+- Formulate a clear tentative thesis statement or research hypothesis based on the topic.
+- Ensure strict academic tone, highlighting limitations, objective reasoning, and structured citation suggestions.`;
+
+      localInstruction = `You are an elite academic editor and methodology consultant aiding in rigorous peer-review grade designs.`;
+    } else {
+      localEnhanced = `### Objective & Tone: ${selectedTone.toUpperCase()}
+You are a highly capable agent optimized for the ${targetLlm} output system.
+
+### Background Draft
+"${customPrompt}"
+
+### Instruction Requirements
+1. Structure output clearly with lists where appropriate.
+2. Ingest the following key attributes dynamically:
+${variableInjectionsText}
+3. Maintain precise, error-free reasoning and focus exclusively on high-integrity execution.`;
+
+      localInstruction = `You are an expert prompt instruction processor customized for ${selectedTone} styling.`;
+    }
+
+    if (extractedVars.length > 0) {
+      const isAnyPresent = extractedVars.some(v => localEnhanced.includes(`[${v}]`));
+      if (!isAnyPresent) {
+        localEnhanced += `\n\n## Variable Checklist\nEnsure the values for ${extractedVars.map(v => `[${v}]`).join(", ")} are fully accounted for.`;
+      }
+    }
+
+    return {
+      enhancedPrompt: localEnhanced,
+      changesSummary: summary,
+      variables: extractedVars,
+      systemInstructionSuggested: localInstruction
+    };
+  };
 
   // Custom Brand & App Icon Customizer State
   const [selectedIconKey, setSelectedIconKey] = useState<string>("Sparkles");
@@ -141,6 +297,68 @@ export default function App() {
   // History state
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
+  // Autocorrect / Proofreader State
+  const [detectedTypos, setDetectedTypos] = useState<{ word: string; suggestion: string }[]>([]);
+  const [isAutocorrectLoading, setIsAutocorrectLoading] = useState<boolean>(false);
+  const [showAutocorrectCelebration, setShowAutocorrectCelebration] = useState<boolean>(false);
+
+  // Scan prompt for spelling typos in real-time
+  useEffect(() => {
+    setDetectedTypos(scanForTypos(prompt));
+  }, [prompt]);
+
+  const handleTriggerAutocorrect = async () => {
+    if (!prompt || !prompt.trim()) return;
+    triggerHaptic(50);
+    setIsAutocorrectLoading(true);
+
+    if (forceLocalEngine) {
+      setTimeout(() => {
+        const corrected = localAutocorrect(prompt);
+        setPrompt(corrected);
+        setShowAutocorrectCelebration(true);
+        setTimeout(() => setShowAutocorrectCelebration(false), 2200);
+        setIsAutocorrectLoading(false);
+      }, 350);
+      return;
+    }
+
+    try {
+      let resolvedUrl = "/api/autocorrect";
+      if (apiEndpoint && apiEndpoint.trim() !== "") {
+        const cleanBase = apiEndpoint.trim().replace(/\/+$/, "");
+        resolvedUrl = `${cleanBase}/api/autocorrect`;
+      }
+
+      const response = await fetch(resolvedUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ prompt })
+      });
+
+      if (!response.ok) {
+        throw new Error("Proofreading server returned status error");
+      }
+
+      const data = await response.json();
+      if (data.correctedPrompt) {
+        setPrompt(data.correctedPrompt);
+        setShowAutocorrectCelebration(true);
+        setTimeout(() => setShowAutocorrectCelebration(false), 2200);
+      }
+    } catch (err) {
+      console.warn("API autocorrect query failed. Utilizing offline fallback engine...", err);
+      const corrected = localAutocorrect(prompt);
+      setPrompt(corrected);
+      setShowAutocorrectCelebration(true);
+      setTimeout(() => setShowAutocorrectCelebration(false), 2200);
+    } finally {
+      setIsAutocorrectLoading(false);
+    }
+  };
+
   // Play Micro-haptic Vibration Effect
   const triggerHaptic = (ms = 30) => {
     if (hapticsEnabled && typeof window !== "undefined" && window.navigator && window.navigator.vibrate) {
@@ -150,6 +368,17 @@ export default function App() {
         // Safe catch
       }
     }
+  };
+
+  const handleSaveConnectionSettings = (endpoint: string, forceLocal: boolean) => {
+    triggerHaptic(60);
+    setApiEndpoint(endpoint);
+    setForceLocalEngine(forceLocal);
+    try {
+      localStorage.setItem("prompt_enhancer_api_endpoint", endpoint);
+      localStorage.setItem("prompt_enhancer_force_local", forceLocal ? "true" : "false");
+    } catch (_) {}
+    setShowSettings(false);
   };
 
   // Sync variables list
@@ -196,17 +425,57 @@ export default function App() {
     triggerHaptic(50);
     setIsLoading(true);
     setErrorText(null);
-    try {
-      const isCapacitor = window.location.protocol.startsWith("capacitor") || 
-                          window.location.protocol.startsWith("http-capacitor") ||
-                          (window.location.hostname === "localhost" && !window.location.port);
-      const apiUrl = isCapacitor 
-        ? "https://ais-dev-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app/api/enhance"
-        : "/api/enhance";
 
-      const response = await fetch(apiUrl, {
+    // If force local compiler is active, compile instantly!
+    if (forceLocalEngine) {
+      setTimeout(() => {
+        try {
+          const localPayload = handleLocalEnhance(prompt, llmTarget, tone, framework);
+          setEnhancedResult(localPayload.enhancedPrompt);
+          setChangesSummary(localPayload.changesSummary);
+          setVariables(localPayload.variables);
+          setSystemInstructionSuggested(localPayload.systemInstructionSuggested);
+          
+          // Save item to history
+          const newItem: HistoryItem = {
+            id: Date.now().toString(),
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            originalPrompt: prompt,
+            enhancedPrompt: localPayload.enhancedPrompt,
+            changesSummary: localPayload.changesSummary,
+            variables: localPayload.variables,
+            systemInstructionSuggested: localPayload.systemInstructionSuggested,
+            llmTarget,
+            tone,
+            framework
+          };
+          const updatedHistory = [newItem, ...history.slice(0, 14)];
+          setHistory(updatedHistory);
+          localStorage.setItem("prompt_enhancer_history", JSON.stringify(updatedHistory));
+          setIsLoading(false);
+        } catch (localErr: any) {
+          setErrorText(localErr.message || "Failed during local blueprint compilation.");
+          setIsLoading(false);
+        }
+      }, 150);
+      return;
+    }
+
+    try {
+      // Determine correct URL route
+      let resolvedUrl = "/api/enhance";
+      if (apiEndpoint && apiEndpoint.trim() !== "") {
+        const cleanBase = apiEndpoint.trim().replace(/\/+$/, "");
+        resolvedUrl = `${cleanBase}/api/enhance`;
+      }
+
+      console.log(`[API Request] Dispatching prompt enhance query to: ${resolvedUrl}`);
+      
+      const response = await fetch(resolvedUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json"
+        },
         body: JSON.stringify({
           prompt,
           llmTarget,
@@ -244,8 +513,44 @@ export default function App() {
       setHistory(updatedHistory);
       localStorage.setItem("prompt_enhancer_history", JSON.stringify(updatedHistory));
     } catch (err: any) {
-      console.error(err);
-      setErrorText(err.message || "An error occurred while connecting with the system model.");
+      console.warn("REST query failed to fetch from target server. Activating Local Client Compiler...", err);
+      // Fallback: compile using local engine instantly instead of crashing
+      try {
+        const localPayload = handleLocalEnhance(prompt, llmTarget, tone, framework);
+        setEnhancedResult(localPayload.enhancedPrompt);
+        setChangesSummary([
+          `Note: Target API server (${apiEndpoint || "Relative Host"}) compiled via our Local Client-Side fallback engine (reasons: network offline, CORS policy, or auth limits).`,
+          ...localPayload.changesSummary
+        ]);
+        setVariables(localPayload.variables);
+        setSystemInstructionSuggested(localPayload.systemInstructionSuggested);
+        
+        setErrorText("Server unreachable! Automatically completed with Local offline engine.");
+        // Clear warning after 5 seconds
+        setTimeout(() => setErrorText(null), 5000);
+
+        // Save item to history
+        const newItem: HistoryItem = {
+          id: Date.now().toString(),
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          originalPrompt: prompt,
+          enhancedPrompt: localPayload.enhancedPrompt,
+          changesSummary: [
+            "Local Offline Compiler activated.",
+            ...localPayload.changesSummary
+          ],
+          variables: localPayload.variables,
+          systemInstructionSuggested: localPayload.systemInstructionSuggested,
+          llmTarget,
+          tone,
+          framework
+        };
+        const updatedHistory = [newItem, ...history.slice(0, 14)];
+        setHistory(updatedHistory);
+        localStorage.setItem("prompt_enhancer_history", JSON.stringify(updatedHistory));
+      } catch (localErr: any) {
+        setErrorText(`Network Error: ${err.message || "Failed to reach backend."} Local compiler error: ${localErr.message}`);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -399,24 +704,38 @@ export default function App() {
           {/* Custom brand launcher icon */}
           <div className="relative group">
             <div className={`absolute -inset-1 rounded-2xl bg-gradient-to-r from-indigo-500/20 via-sky-500/20 to-emerald-500/20 blur opacity-75 group-hover:opacity-100 transition duration-300`} />
-            <div className={`relative w-11 h-11 rounded-2xl flex items-center justify-center text-white font-extrabold shadow-sm transition ${activeThemeProps.primary}`}>
-              <SelectedIconComp className="h-5.5 w-5.5 animate-pulse duration-[4000ms]" />
+            <div className="relative w-11 h-11 rounded-2xl flex items-center justify-center overflow-hidden bg-slate-950 border border-slate-800 shadow-md p-1.5 transition">
+              <img src="/icon.svg" className="h-full w-full object-contain" alt="PromptLift Portal" referrerPolicy="no-referrer" />
             </div>
           </div>
           <div>
             <div className="flex items-center gap-2">
               <span className="text-md font-bold font-display tracking-tight leading-none">{customAppName}</span>
-              <span className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest rounded-lg border ${activeThemeProps.badge}`}>
-                Pro Core
-              </span>
             </div>
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.15em] mt-1">Material Monet System</p>
           </div>
         </div>
 
         {/* Global Control Station */}
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-2.5">
           
+          {/* Hybrid Engine Connection Toggle */}
+          <button
+            id="engine-settings-trigger-btn"
+            onClick={() => { triggerHaptic(40); setShowSettings(true); }}
+            className={`p-2.5 rounded-2xl border transition duration-200 cursor-pointer flex items-center space-x-1.5 ${
+              showSettings 
+                ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-500/20" 
+                : isDarkMode 
+                ? "bg-slate-900 border-slate-800 text-slate-300 hover:text-white" 
+                : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+            }`}
+            title="Connection & Hybrid Compiler Settings"
+          >
+            <Settings className="w-4 h-4" />
+            <span className="text-[10px] font-sans uppercase tracking-widest font-extrabold hidden sm:inline-block">Engine Rules</span>
+          </button>
+
           {/* Theme Mode Dark/Light Toggle */}
           <button
             id="dark-mode-toggle-btn"
@@ -424,7 +743,7 @@ export default function App() {
             className={`p-2.5 rounded-2xl border transition duration-200 cursor-pointer ${
               isDarkMode 
                 ? "bg-slate-900 border-slate-800 text-amber-400 hover:text-amber-300" 
-                : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200"
+                : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
             }`}
             title={isDarkMode ? "Active Theme: Dark Mode" : "Active Theme: Light Mode"}
           >
@@ -439,6 +758,8 @@ export default function App() {
         {/* LEFT COMPONENT COLUMN (5 columns) */}
         <div className="lg:col-span-5 flex flex-col space-y-6">
           
+
+
           {/* Quick Error Message Banner */}
           {errorText && (
             <div className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 p-4.5 rounded-3xl flex items-start space-x-3 text-xs text-rose-800 dark:text-rose-300">
@@ -475,6 +796,103 @@ export default function App() {
                   : "bg-slate-50 border-slate-200 text-slate-800"
               }`}
             />
+
+            {/* Inline Autocorrect & Formatting Action Bar */}
+            <div className="flex items-center justify-between mt-2 flex-wrap gap-2">
+              <div className="flex items-center space-x-1.5 animate-fade-in">
+                <button
+                  type="button"
+                  id="btn-autocorrect-proof"
+                  onClick={handleTriggerAutocorrect}
+                  disabled={isAutocorrectLoading || !prompt.trim()}
+                  className={`px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center space-x-1.5 transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    showAutocorrectCelebration
+                      ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                      : isAutocorrectLoading
+                      ? "bg-indigo-500/15 text-indigo-400 animate-pulse border border-indigo-500/10"
+                      : isDarkMode
+                      ? "bg-slate-950 border border-slate-850 hover:border-slate-700 text-indigo-400 hover:text-indigo-300"
+                      : "bg-indigo-50 border border-indigo-100 hover:bg-indigo-105 text-indigo-700"
+                  }`}
+                  title="Auto-Correct Spelling, Typos & Minor Grammar"
+                >
+                  {isAutocorrectLoading ? (
+                    <>
+                      <div className="w-3 h-3 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+                      <span>Correcting...</span>
+                    </>
+                  ) : showAutocorrectCelebration ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-500 animate-bounce" />
+                      <span>Polish applied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Auto-Correct Draft</span>
+                    </>
+                  )}
+                </button>
+
+                {/* Capitalize Sentence utility */}
+                <button
+                  type="button"
+                  id="btn-capitalize-prompt"
+                  onClick={() => {
+                    const corrected = prompt.replace(/(^\s*|[.!?]\s+)([a-z])/g, (m, p1, p2) => p1 + p2.toUpperCase());
+                    setPrompt(corrected);
+                    triggerHaptic(20);
+                  }}
+                  disabled={!prompt.trim()}
+                  className={`px-2.5 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider border transition cursor-pointer disabled:opacity-40 ${
+                    isDarkMode
+                      ? "bg-slate-950 border-slate-850 hover:border-slate-700 text-slate-400 hover:text-slate-200"
+                      : "bg-slate-50 border border-slate-150 hover:bg-slate-100 text-slate-650 hover:text-slate-800"
+                  }`}
+                  title="Correct sentence capitalization errors"
+                >
+                  Aa
+                </button>
+              </div>
+
+              {/* Utility to clear */}
+              <div className="flex items-center space-x-1.5">
+                {prompt && (
+                  <button
+                    type="button"
+                    onClick={() => { setPrompt(""); triggerHaptic(15); }}
+                    className="text-[10px] text-rose-500 font-bold uppercase hover:underline cursor-pointer"
+                  >
+                    Clear Draft
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Smart Realtime Spelling warning bar */}
+            {detectedTypos.length > 0 && (
+              <div 
+                className="mt-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-[10.5px] text-amber-800 dark:text-amber-400 flex items-center justify-between gap-2.5 animate-fade-in"
+              >
+                <div className="flex items-start space-x-2 min-w-0">
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 text-amber-500 mt-0.5 animate-pulse" />
+                  <div className="min-w-0">
+                    <span className="font-extrabold uppercase tracking-wider text-[9px] text-amber-600 dark:text-amber-500 block mb-0.5">Spelling Suggestion</span>
+                    <p className="leading-tight font-medium truncate">
+                      Typo detected: <span className="font-bold underline text-amber-900 dark:text-amber-300">{detectedTypos.map(t => t.word).join(", ")}</span>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleTriggerAutocorrect}
+                  disabled={isAutocorrectLoading}
+                  className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-[9px] uppercase tracking-wider rounded-lg transition shadow-sm cursor-pointer whitespace-nowrap"
+                >
+                  Auto-Fix
+                </button>
+              </div>
+            )}
 
             {/* Premium Capsule Presets */}
             <div className="mt-4 space-y-2.5">
@@ -862,12 +1280,216 @@ export default function App() {
       <footer className={`h-14 border-t px-6 flex items-center justify-between text-[10px] text-slate-400 font-bold uppercase tracking-widest transition-colors ${
         isDarkMode ? "bg-slate-950 border-slate-900/80" : "bg-white border-slate-200"
       }`}>
-        <div className="flex items-center space-x-2">
-          <SelectedIconComp className="w-3.5 h-3.5 text-indigo-500" />
+        <div className="flex items-center space-x-2.5">
+          <img src="/icon.svg" className="w-4 h-4 object-contain" alt="Brand Icon" referrerPolicy="no-referrer" />
           <span>{customAppName} &bull; Creative Monet Slate</span>
         </div>
         <span>&bull; Stable Client Execution &bull; Built with utmost clarity</span>
       </footer>
+
+      {/* Dynamic Connection & Engine settings overlay */}
+      <AnimatePresence>
+        {showSettings && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowSettings(false)}
+              className="absolute inset-0 bg-slate-950/60 backdrop-blur-md"
+            />
+
+            {/* Dialog Container */}
+            <motion.div
+              initial={{ scale: 0.95, y: 15, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.95, y: 15, opacity: 0 }}
+              transition={{ type: "spring", duration: 0.4 }}
+              className={`relative max-w-lg w-full rounded-3xl border shadow-2xl p-6 overflow-hidden z-10 flex flex-col ${
+                isDarkMode ? "bg-slate-900 border-slate-800 text-slate-150" : "bg-white border-slate-200 text-slate-805"
+              }`}
+            >
+              <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500" />
+              
+              <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-500/10">
+                <div className="flex items-center space-x-2">
+                  <Settings className="w-5 h-5 text-indigo-500" />
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider font-display">Engine Connection Board</h3>
+                    <p className="text-[10px] text-slate-400 font-bold tracking-tight">Configure offline compilers, CORS endpoints & fallback rules</p>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => setShowSettings(false)}
+                  className={`text-[9px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-slate-55 border border-slate-200 dark:bg-slate-950/40 dark:border-slate-800 hover:bg-slate-500/10 cursor-pointer`}
+                >
+                  Close
+                </button>
+              </div>
+
+              {/* Form Areas */}
+              <div className="space-y-4 text-xs font-medium max-h-[380px] overflow-y-auto pr-1">
+                
+                {/* Compiler Engine Selection */}
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Compile Environment Mode</label>
+                  <p className="text-[10px] text-slate-400 leading-normal mb-2">Configure whether to call your live remote server api or perform lightning-fast local template synthesis direct on your device.</p>
+                  
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTempForceLocal(false)}
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                        !tempForceLocal
+                          ? "border-indigo-500 bg-indigo-500/10 text-indigo-650 dark:text-indigo-300 font-bold"
+                          : "border-slate-200 dark:border-slate-800 hover:bg-slate-500/5 text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px]">Online Server Mode</span>
+                        <div className={`w-2.5 h-2.5 rounded-full ${!tempForceLocal ? "bg-indigo-505 bg-indigo-500 animate-pulse" : "bg-slate-400"}`} />
+                      </div>
+                      <span className="text-[9px] text-slate-400 font-normal block mt-1">Queries cloud servers and triggers Gemini LLM</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTempForceLocal(true)}
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                        tempForceLocal
+                          ? "border-emerald-500 bg-emerald-505 bg-emerald-500/15 text-emerald-600 dark:text-emerald-350 font-bold"
+                          : "border-slate-200 dark:border-slate-800 hover:bg-slate-500/5 text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px]">Instant Offline Fallback</span>
+                        <div className={`w-2.5 h-2.5 rounded-full ${tempForceLocal ? "bg-emerald-550 bg-emerald-500" : "bg-slate-400"}`} />
+                      </div>
+                      <span className="text-[9px] text-slate-400 font-normal block mt-1">100% offline local device prompt synthesis</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* API Route Destination Selection */}
+                {!tempForceLocal && (
+                  <div className="space-y-2 pt-3 border-t border-slate-500/10">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Backend API Route Destination</label>
+                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                      Select which backend address your device queries when assembling prompts. If testing on native phone/Capacitor, choose the <b>Production Preview URL</b>:
+                    </p>
+
+                    <div className="space-y-1.5">
+                      {/* Production Preview Host */}
+                      <button
+                        type="button"
+                        onClick={() => setTempApiEndpoint("https://ais-pre-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app")}
+                        className={`w-full p-2.5 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                          tempApiEndpoint === "https://ais-pre-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app"
+                            ? "border-indigo-500 bg-indigo-500/5 text-indigo-650 dark:text-indigo-300 font-bold"
+                            : "border-slate-205 dark:border-slate-800 hover:bg-slate-500/5 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-3">
+                          <span className="text-[10.5px] block font-semibold">Production Public Preview Host</span>
+                          <span className="text-[8.5px] text-slate-400 font-mono block truncate">https://ais-pre-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app</span>
+                        </div>
+                        <span className="px-1.5 py-0.5 text-[8px] bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold uppercase rounded flex-shrink-0">Mobile Default</span>
+                      </button>
+
+                      {/* Developer Sandbox Host */}
+                      <button
+                        type="button"
+                        onClick={() => setTempApiEndpoint("https://ais-dev-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app")}
+                        className={`w-full p-2.5 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                          tempApiEndpoint === "https://ais-dev-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app"
+                            ? "border-amber-500 bg-amber-500/5 text-amber-600 dark:text-amber-300 font-bold"
+                            : "border-slate-205 dark:border-slate-800 hover:bg-slate-500/5 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-3">
+                          <span className="text-[10.5px] block font-semibold">Development Workspace Sandbox</span>
+                          <span className="text-[8.5px] text-slate-400 font-mono block truncate">https://ais-dev-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app</span>
+                        </div>
+                        <span className="px-1.5 py-0.5 text-[8px] bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold uppercase rounded flex-shrink-0">Gated Session Only</span>
+                      </button>
+
+                      {/* Web Standard Relative Route */}
+                      <button
+                        type="button"
+                        onClick={() => setTempApiEndpoint("")}
+                        className={`w-full p-2.5 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                          tempApiEndpoint === "" || tempApiEndpoint === "/"
+                            ? "border-sky-500 bg-sky-500/5 text-sky-600 dark:text-sky-305 font-bold"
+                            : "border-slate-205 dark:border-slate-800 hover:bg-slate-500/5 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-3">
+                          <span className="text-[10.5px] block font-semibold">Standard Web Host relative path</span>
+                          <span className="text-[8.5px] text-slate-400 font-mono block truncate">/api/enhance (Auto-detected Host origin)</span>
+                        </div>
+                        <span className="px-1.5 py-0.5 text-[8px] bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-bold uppercase rounded flex-shrink-0">Recommended for Web</span>
+                      </button>
+                    </div>
+
+                    {/* Custom endpoint input */}
+                    <div className="pt-2">
+                      <span className="text-[9.5px] font-bold text-slate-450 uppercase tracking-widest block mb-1">Or paste custom Endpoint URL:</span>
+                      <input
+                        type="text"
+                        value={tempApiEndpoint}
+                        onChange={(e) => setTempApiEndpoint(e.target.value)}
+                        placeholder="https://your-custom-backend.com"
+                        className={`w-full p-2.5 rounded-xl text-[11px] font-mono border mb-1 outline-none transition focus:ring-1 focus:ring-indigo-500 ${
+                          isDarkMode ? "bg-slate-950 border-slate-800 text-slate-200" : "bg-slate-50 border-slate-200 text-slate-800"
+                        }`}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Device Meta Logs */}
+                <div className={`p-3.5 rounded-2xl border text-[9.5px] leading-relaxed transition ${
+                  isDarkMode ? "bg-slate-950/60 border-slate-800 text-slate-450" : "bg-slate-50 border-slate-150 text-slate-600"
+                }`}>
+                  <div className="font-bold uppercase tracking-wider mb-1 text-[9px] text-slate-450 flex items-center justify-between">
+                    <span>Active Client Status Logs:</span>
+                    <span className="text-emerald-500 flex items-center"><span className="w-1.5 h-1.5 rounded-full bg-emerald-555 bg-emerald-500 mr-1 animate-ping" />Online</span>
+                  </div>
+                  <div>Protocol: <span className="font-mono text-slate-500 dark:text-slate-400">{window.location.protocol}</span></div>
+                  <div>Origin domain: <span className="font-mono text-slate-500 dark:text-slate-400">{window.location.host || "Local Sandbox Webview Container"}</span></div>
+                  <div className="mt-1 flex items-start space-x-1">
+                    <span className="text-indigo-500 font-semibold flex-shrink-0">CORS Support:</span>
+                    <span className="text-slate-450">Cross-Origin access headers are active. Fallback engine is operational to absorb server blocks.</span>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex space-x-2 mt-5 pt-3 border-t border-slate-500/10">
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(false)}
+                  className={`flex-1 py-2.5 rounded-xl text-[10.5px] font-bold uppercase transition cursor-pointer ${
+                    isDarkMode ? "bg-slate-800 hover:bg-slate-750 text-slate-300" : "bg-slate-100 hover:bg-slate-150 text-slate-600"
+                  }`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveConnectionSettings(tempApiEndpoint, tempForceLocal)}
+                  className={`flex-1 py-2.5 rounded-xl text-[10.5px] font-bold uppercase transition cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/10`}
+                >
+                  Apply Settings
+                </button>
+              </div>
+
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   );

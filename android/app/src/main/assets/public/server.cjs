@@ -34,7 +34,7 @@ app.use(import_express.default.json());
 app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, PATCH, DELETE");
-  res.setHeader("Access-Control-Allow-Headers", "X-Requested-With,content-type,Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Access-Token, X-CSRF-Token");
   if (req.method === "OPTIONS") {
     res.sendStatus(200);
     return;
@@ -202,6 +202,63 @@ Greetings! I am ready to assist you. The prompt template has been compiled and i
   }
   return output;
 }
+function basicServerFallbackCorrect(text) {
+  if (!text) return "";
+  let result = text;
+  const commonServerTypos = {
+    "teh": "the",
+    "eamil": "email",
+    "emial": "email",
+    "appologise": "apologize",
+    "appologising": "apologizing",
+    "appologizing": "apologizing",
+    "apologise": "apologize",
+    "receipe": "recipe",
+    "grammer": "grammar",
+    "exlpain": "explain",
+    "cyberpunc": "cyberpunk",
+    "shampo": "shampoo"
+  };
+  for (const [typo, corr] of Object.entries(commonServerTypos)) {
+    const rx = new RegExp(`\\b${typo}\\b`, "gi");
+    result = result.replace(rx, (m) => {
+      if (m === m.toUpperCase()) return corr.toUpperCase();
+      if (m[0] === m[0].toUpperCase()) return corr[0].toUpperCase() + corr.slice(1);
+      return corr;
+    });
+  }
+  return result;
+}
+app.post("/api/autocorrect", async (req, res) => {
+  const { prompt } = req.body;
+  try {
+    if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
+      return res.status(400).json({ error: "Original prompt is required and must be a valid string." });
+    }
+    const ai = getGeminiClient();
+    const systemInstruction = `You are an elite copyeditor, proofreader, and prompt-writing companion.
+Your assignment is to auto-correct any spelling, typography, grammar, spacing, and casing errors in the user's prompt text.
+Guidelines:
+1. Preserve the exact intention, meaning, structure, and style components of the prompt completely.
+2. DO NOT rewrite, expand, summarize, or enhance the design (it will undergo structural mapping separately).
+3. Do not alter any custom variable tags in square brackets e.g. [project_name] or [client_name] under any circumstances.
+4. Output ONLY the polished and corrected version of the text. Do not add explanations, quotes surrounding it, or meta-commentary.`;
+    const response = await generateWithModelFallback(ai, {
+      contents: `Proofread and auto-correct this raw text:
+"${prompt}"`,
+      config: {
+        systemInstruction,
+        temperature: 0.1
+      }
+    });
+    const resultText = response.text ? response.text.trim() : prompt;
+    res.json({ correctedPrompt: resultText });
+  } catch (error) {
+    console.warn("Exception hit in /api/autocorrect. Executing local dictionary replacement...", error);
+    const localCorrected = basicServerFallbackCorrect(prompt);
+    res.json({ correctedPrompt: localCorrected, isLocalFallback: true });
+  }
+});
 app.post("/api/enhance", async (req, res) => {
   const { prompt, llmTarget, tone, framework } = req.body;
   try {
