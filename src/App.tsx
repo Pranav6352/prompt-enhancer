@@ -1,37 +1,120 @@
 import React, { useState, useEffect } from "react";
-import PhoneFrame from "./components/PhoneFrame";
-import EnhancerTab from "./components/EnhancerTab";
-import ResultTab from "./components/ResultTab";
-import { LLMTarget, PromptFramework, HistoryItem, ChatMessage, ThemePalette } from "./types";
+import { motion, AnimatePresence } from "motion/react";
 import { 
   Sparkles, 
   History, 
-  Play, 
   Copy, 
   Check, 
-  ChevronRight, 
-  Send, 
   Cpu, 
   AlertCircle,
   Clock,
-  User,
   Sliders,
   RotateCcw,
   BookOpen,
-  Maximize2,
   Smartphone,
-  Monitor
+  Monitor,
+  Laptop,
+  Moon,
+  Sun,
+  Flame,
+  Terminal,
+  Volume2,
+  Trash2,
+  ArrowRight,
+  ExternalLink,
+  Zap,
+  Crown,
+  MessageSquare,
+  Shield,
+  Layers,
+  Lightbulb,
+  Palette,
+  Settings,
+  ChevronDown,
+  Info,
+  Download
 } from "lucide-react";
+import { LLMTarget, PromptFramework, HistoryItem, ThemePalette } from "./types";
+
+const TEMPLATES = [
+  {
+    title: "🍳 Classic Lasagna Recipe",
+    prompt: "Write an easy recipe for classic Italian beef lasagna.",
+    target: "chatgpt" as LLMTarget,
+    tone: "friendly",
+    framework: "none" as PromptFramework,
+  },
+  {
+    title: "🚀 Marketing Copy",
+    prompt: "Write a high-converting tweet promoting our new biodegradable organic dog shampoo.",
+    target: "gemini" as LLMTarget,
+    tone: "creative",
+    framework: "few_shot" as PromptFramework,
+  },
+  {
+    title: "💻 Refactor TypeScript",
+    prompt: "Find bugs, explain the runtime complexity, and refactor this standard quicksort implementation.",
+    target: "claude" as LLMTarget,
+    tone: "technical",
+    framework: "role_action" as PromptFramework,
+  },
+  {
+    title: "🎨 Cyberpunk Cat Art",
+    prompt: "A beautiful majestic gray cat wearing neon visor goggles, sitting on a futuristic purple cyberpunk motorcycle in rain.",
+    target: "midjourney" as LLMTarget,
+    tone: "creative",
+    framework: "none" as PromptFramework,
+  },
+];
+
+const INTRO_BLU_PRESET = `## Role
+Act as a Principal Project Manager and Communications Counselor.
+
+## Context
+You are communicating a delay regarding the current sprint's deliverables [project_name] to high-stakes client sponsors [client_name].
+
+## Objective
+Formulate a highly transparent, empathetic, yet structured email apologizing for the project projection delay, explaining the [reason_for_delay] without passing blame, and detailing concrete strategic steps to offset future delays.
+
+## Constraints
+- Adopt a corporate, authoritative, yet cooperative tone.
+- Ensure a professional sign-off and call-to-action.
+- Do not exceed 250 words.`;
 
 export default function App() {
-  // Main State
+  // Config & Palette State
+  const [activeTheme, setActiveTheme] = useState<ThemePalette>("lavender");
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
+  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(true);
+
+  // Custom Brand & App Icon Customizer State
+  const [selectedIconKey, setSelectedIconKey] = useState<string>("Sparkles");
+  const [customAppName, setCustomAppName] = useState<string>("PromptLift Suite");
+  const [brandOpen, setBrandOpen] = useState<boolean>(true);
+
+  const ALL_APP_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+    Sparkles: Sparkles,
+    Zap: Zap,
+    Cpu: Cpu,
+    Terminal: Terminal,
+    Flame: Flame,
+    Crown: Crown,
+    MessageSquare: MessageSquare,
+    Shield: Shield,
+    Layers: Layers,
+    Lightbulb: Lightbulb
+  };
+
+  const SelectedIconComp = ALL_APP_ICONS[selectedIconKey] || Sparkles;
+
+  // Core Prompt Builder State
   const [prompt, setPrompt] = useState<string>("Write an email apologizing for a delayed project projection.");
   const [llmTarget, setLlmTarget] = useState<LLMTarget>("gemini");
   const [tone, setTone] = useState<string>("professional");
   const [framework, setFramework] = useState<PromptFramework>("role_action");
   
-  // Enhancement Response State
-  const [enhancedResult, setEnhancedResult] = useState<string>("## Role\nAct as a Principal Project Manager and Communications Counselor.\n\n## Context\nYou are communicating a delay regarding the current sprint's deliverables [project_name] to high-stakes client sponsors [client_name].\n\n## Objective\nFormulate a highly transparent, empathetic, yet structured email apologizing for the project projection delay, explaining the [reason_for_delay] without passing blame, and detailing concrete strategic steps to offset future delays.\n\n## Constraints\n- Adopt a corporate, authoritative, yet cooperative tone.\n- Ensure a professional sign-off and call-to-action.\n- Do not exceed 250 words.");
+  // Optimization Output States
+  const [enhancedResult, setEnhancedResult] = useState<string>(INTRO_BLU_PRESET);
   const [changesSummary, setChangesSummary] = useState<string[]>([
     "Established a highly authoritative PM consultant persona to reassure stakeholders.",
     "Structured output parameters in a clean standard markdown protocol for elevated clarity.",
@@ -41,7 +124,7 @@ export default function App() {
   const [variables, setVariables] = useState<string[]>(["project_name", "client_name", "reason_for_delay"]);
   const [systemInstructionSuggested, setSystemInstructionSuggested] = useState<string>("You are a helpful expert project manager specializing in high-tension stakeholder communication.");
 
-  // Interaction variables values (for desktop & simulation views)
+  // Inline Parameter values
   const [variableValues, setVariableValues] = useState<Record<string, string>>({
     project_name: "Phoenix Cloud Migration",
     client_name: "Apex Global Holdings",
@@ -49,40 +132,38 @@ export default function App() {
   });
 
   // UI state
-  const [activeTheme, setActiveTheme] = useState<ThemePalette>("teal");
-  const [activePhoneTab, setActivePhoneTab] = useState<"enhance" | "result" | "sandbox" | "history">("enhance");
   const [isLoading, setIsLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [copiedRaw, setCopiedRaw] = useState(false);
+  const [copiedSys, setCopiedSys] = useState(false);
+  const [viewMode, setViewMode] = useState<"template" | "compiled">("template");
 
-  // Android Specific States
-  const [isNativeMode, setIsNativeMode] = useState<boolean>(false);
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
-  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(true);
-
-  // Automatically switch to Native mobile mode if screen width is narrow
-  useEffect(() => {
-    const checkSize = () => {
-      if (window.innerWidth < 1024) {
-        setIsNativeMode(true);
-      }
-    };
-    checkSize();
-    window.addEventListener("resize", checkSize);
-    return () => window.removeEventListener("resize", checkSize);
-  }, []);
-
-  // History State
+  // History state
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
-  // Sandbox chat simulation state
-  const [sandboxMessages, setSandboxMessages] = useState<ChatMessage[]>([
-    { id: "1", role: "system", text: "Simulator ready. Your prompt and system instructions are loaded. Input text below to see how the model behaves!" },
-    { id: "2", role: "model", text: "Greetings Apex Global Holdings, I am ready to process the Phoenix Cloud Migration communication. How can I assist you with this notification?" }
-  ]);
-  const [sandboxInput, setSandboxInput] = useState("");
-  const [isSandboxLoading, setIsSandboxLoading] = useState(false);
+  // Play Micro-haptic Vibration Effect
+  const triggerHaptic = (ms = 30) => {
+    if (hapticsEnabled && typeof window !== "undefined" && window.navigator && window.navigator.vibrate) {
+      try {
+        window.navigator.vibrate(ms);
+      } catch (e) {
+        // Safe catch
+      }
+    }
+  };
 
-  // Load history from localStorage
+  // Sync variables list
+  useEffect(() => {
+    const initial: Record<string, string> = { ...variableValues };
+    variables.forEach(v => {
+      if (initial[v] === undefined) {
+        initial[v] = "";
+      }
+    });
+    setVariableValues(initial);
+  }, [variables]);
+
+  // Load history on load
   useEffect(() => {
     try {
       const saved = localStorage.getItem("prompt_enhancer_history");
@@ -94,16 +175,7 @@ export default function App() {
     }
   }, []);
 
-  // Sync variables when enhancement results change
-  useEffect(() => {
-    const initial: Record<string, string> = {};
-    variables.forEach(v => {
-      initial[v] = variableValues[v] || "";
-    });
-    setVariableValues(initial);
-  }, [variables]);
-
-  // Compute final compiled prompt based on custom variables
+  // Compile active prompt
   const getCompiledPrompt = () => {
     let result = enhancedResult;
     variables.forEach((v) => {
@@ -118,13 +190,21 @@ export default function App() {
 
   const compiledPromptValue = getCompiledPrompt();
 
-  // Call Express API backend to enhance
+  // Call API to optimize
   const handleEnhance = async () => {
     if (!prompt.trim()) return;
+    triggerHaptic(50);
     setIsLoading(true);
     setErrorText(null);
     try {
-      const response = await fetch("/api/enhance", {
+      const isCapacitor = window.location.protocol.startsWith("capacitor") || 
+                          window.location.protocol.startsWith("http-capacitor") ||
+                          (window.location.hostname === "localhost" && !window.location.port);
+      const apiUrl = isCapacitor 
+        ? "https://ais-dev-pol6wqp6fet2xspij7wr23-961920883120.asia-southeast1.run.app/api/enhance"
+        : "/api/enhance";
+
+      const response = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -141,13 +221,12 @@ export default function App() {
 
       const data = await response.json();
       
-      // Update result state
       setEnhancedResult(data.enhancedPrompt);
       setChangesSummary(data.changesSummary || []);
       setVariables(data.variables || []);
       setSystemInstructionSuggested(data.systemInstructionSuggested || "");
       
-      // Save item to history list
+      // Save item to history
       const newItem: HistoryItem = {
         id: Date.now().toString(),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -161,70 +240,19 @@ export default function App() {
         framework
       };
 
-      const updatedHistory = [newItem, ...history.slice(0, 19)];
+      const updatedHistory = [newItem, ...history.slice(0, 14)];
       setHistory(updatedHistory);
       localStorage.setItem("prompt_enhancer_history", JSON.stringify(updatedHistory));
-
-      // Switch screen inside virtual phone content
-      setActivePhoneTab("result");
     } catch (err: any) {
       console.error(err);
-      setErrorText(err.message || "Something went wrong while connecting with the system model.");
+      setErrorText(err.message || "An error occurred while connecting with the system model.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Run a test sandbox interaction turn
-  const handleSendSandbox = async () => {
-    if (!sandboxInput.trim()) return;
-    const userMessageText = sandboxInput;
-    setSandboxInput("");
-    
-    const userMsg: ChatMessage = {
-      id: Date.now().toString(),
-      role: "user",
-      text: userMessageText
-    };
-
-    setSandboxMessages(prev => [...prev, userMsg]);
-    setIsSandboxLoading(true);
-
-    try {
-      const response = await fetch("/api/sandbox", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: compiledPromptValue,
-          systemInstruction: systemInstructionSuggested,
-          userMessage: userMessageText
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error("Sandbox failed to respond correctly.");
-      }
-
-      const data = await response.json();
-      const modelMsg: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        role: "model",
-        text: data.output
-      };
-      setSandboxMessages(prev => [...prev, modelMsg]);
-    } catch (err: any) {
-      const errorMsg: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        role: "system",
-        text: `Error parsing sandbox response: ${err.message || "Unknown communication failure"}`
-      };
-      setSandboxMessages(prev => [...prev, errorMsg]);
-    } finally {
-      setIsSandboxLoading(false);
-    }
-  };
-
   const handleApplyHistory = (item: HistoryItem) => {
+    triggerHaptic();
     setPrompt(item.originalPrompt);
     setEnhancedResult(item.enhancedPrompt);
     setChangesSummary(item.changesSummary);
@@ -233,258 +261,432 @@ export default function App() {
     setLlmTarget(item.llmTarget);
     setTone(item.tone);
     setFramework(item.framework as PromptFramework);
-    setActivePhoneTab("result");
   };
 
   const clearHistory = () => {
+    triggerHaptic(80);
     setHistory([]);
     localStorage.removeItem("prompt_enhancer_history");
   };
 
-  // Dynamic theme colors helper
-  const getThemeColorClass = () => {
-    switch (activeTheme) {
-      case "teal": return "bg-teal-600";
-      case "lavender": return "bg-indigo-600";
-      case "crimson": return "bg-rose-600";
-      case "forest": return "bg-emerald-700";
-      case "charcoal": return "bg-slate-700";
-      default: return "bg-teal-600";
+  const triggerCopy = async (text: string, type: "raw" | "sys") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      triggerHaptic(40);
+      if (type === "raw") {
+        setCopiedRaw(true);
+        setTimeout(() => setCopiedRaw(false), 2000);
+      } else {
+        setCopiedSys(true);
+        setTimeout(() => setCopiedSys(false), 2000);
+      }
+    } catch (err) {
+      console.warn("Clipboard access denied", err);
     }
   };
 
-  const getThemeTextClass = () => {
-    switch (activeTheme) {
-      case "teal": return "text-teal-600";
-      case "lavender": return "text-indigo-600";
-      case "crimson": return "text-rose-600";
-      case "forest": return "text-emerald-700";
-      case "charcoal": return "text-slate-700";
-      default: return "text-teal-600";
+  const handleDownloadJson = () => {
+    triggerHaptic(40);
+    const downloadData = {
+      compiledPrompt: compiledPromptValue,
+      variableValues: variableValues,
+      metadata: {
+        appName: customAppName,
+        targetModel: llmTarget,
+        tone: tone,
+        archetype: framework,
+        downloadedAt: new Date().toISOString()
+      },
+      rawTemplate: enhancedResult,
+      systemInstruction: systemInstructionSuggested
+    };
+
+    const dataBlob = new Blob([JSON.stringify(downloadData, null, 2)], { type: "application/json" });
+    const jsonUrl = URL.createObjectURL(dataBlob);
+    const downloadAnchor = document.createElement("a");
+    downloadAnchor.setAttribute("href", jsonUrl);
+    downloadAnchor.setAttribute("download", `${customAppName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_blueprint.json`);
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+    URL.revokeObjectURL(jsonUrl);
+  };
+
+  // Predefined beautiful Monet design palettes matching our theme choices.
+  const themes = {
+    lavender: {
+      name: "Indigo Velvet",
+      primary: "bg-indigo-600",
+      accent: "text-indigo-600",
+      border: "border-indigo-600/10",
+      focus: "focus:ring-indigo-500/20 focus:border-indigo-500",
+      bgHighlight: "bg-indigo-50/50",
+      darkHighlight: "dark:bg-indigo-950/20",
+      glowColor: "rgba(79, 70, 229, 0.15)",
+      badge: "bg-indigo-50 text-indigo-700 border-indigo-200/50 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/40",
+      buttonStyle: "bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500/30"
+    },
+    teal: {
+      name: "Mint Emerald",
+      primary: "bg-emerald-600",
+      accent: "text-emerald-600",
+      border: "border-emerald-600/10",
+      focus: "focus:ring-emerald-500/20 focus:border-emerald-500",
+      bgHighlight: "bg-emerald-50/50",
+      darkHighlight: "dark:bg-emerald-950/20",
+      glowColor: "rgba(16, 185, 129, 0.15)",
+      badge: "bg-emerald-50 text-emerald-700 border-emerald-200/50 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/40",
+      buttonStyle: "bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-500/30"
+    },
+    crimson: {
+      name: "Rose Whisper",
+      primary: "bg-rose-600",
+      accent: "text-rose-600",
+      border: "border-rose-600/10",
+      focus: "focus:ring-rose-500/20 focus:border-rose-500",
+      bgHighlight: "bg-rose-50/40",
+      darkHighlight: "dark:bg-rose-950/20",
+      glowColor: "rgba(225, 29, 72, 0.15)",
+      badge: "bg-rose-50 text-rose-700 border-rose-200/50 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/40",
+      buttonStyle: "bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-500/30"
+    },
+    forest: {
+      name: "Teal Forest",
+      primary: "bg-teal-700",
+      accent: "text-teal-700",
+      border: "border-teal-700/10",
+      focus: "focus:ring-teal-500/20 focus:border-teal-600",
+      bgHighlight: "bg-teal-50/40",
+      darkHighlight: "dark:bg-teal-950/20",
+      glowColor: "rgba(15, 118, 110, 0.15)",
+      badge: "bg-teal-50 text-teal-700 border-teal-200/50 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800/40",
+      buttonStyle: "bg-teal-700 text-white hover:bg-teal-800 focus:ring-teal-500/30"
+    },
+    charcoal: {
+      name: "Slate Nebula",
+      primary: "bg-slate-850 dark:bg-slate-800",
+      accent: "text-slate-800 dark:text-slate-100",
+      border: "border-slate-800/10 dark:border-slate-700/50",
+      focus: "focus:ring-slate-500/20 focus:border-slate-800 dark:focus:border-slate-600",
+      bgHighlight: "bg-slate-100/50",
+      darkHighlight: "dark:bg-slate-900/60",
+      glowColor: "rgba(100, 116, 139, 0.15)",
+      badge: "bg-slate-100 text-slate-800 border-slate-200/50 dark:bg-slate-800/50 dark:text-slate-200 dark:border-slate-700/40",
+      buttonStyle: "bg-slate-800 text-white hover:bg-slate-900 focus:ring-slate-500/30 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
     }
   };
+
+  const activeThemeProps = themes[activeTheme] || themes.lavender;
 
   return (
-    <div className={`min-h-screen ${isNativeMode && isDarkMode ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-800"} font-sans flex flex-col overflow-x-hidden`} id="app-root-container">
+    <div className={`min-h-screen ${isDarkMode ? "bg-slate-950 text-slate-100 dark" : "bg-slate-50/70 text-slate-900"} font-sans flex flex-col antialiased transition-colors duration-500 relative overflow-x-hidden`} id="app-root">
       
-      {/* PROFESSIONAL POLISH TOP EXECUTIVE BANNER */}
-      {!isNativeMode && (
-        <header className="h-16 bg-white border-b border-slate-200 px-6 lg:px-12 flex items-center justify-between shadow-sm flex-shrink-0 z-10">
-          <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-bold shadow-md shadow-indigo-100">
-            <Sparkles className="h-4.5 w-4.5" />
+      {/* Aesthetic Ambiance dynamic background blur orbs */}
+      <div 
+        className="absolute top-0 right-1/4 w-[600px] h-[600px] rounded-full blur-[160px] pointer-events-none opacity-40 transition-all duration-1000 z-0" 
+        style={{ backgroundColor: activeThemeProps.glowColor }}
+      />
+      <div 
+        className="absolute bottom-10 left-10 w-[500px] h-[500px] rounded-full blur-[160px] pointer-events-none opacity-30 transition-all duration-1000 z-0" 
+        style={{ backgroundColor: activeThemeProps.glowColor }}
+      />
+
+      {/* TOP HEADER GLASS BAR */}
+      <header className={`h-18 px-6 lg:px-10 flex items-center justify-between border-b sticky top-0 backdrop-blur-xl z-50 transition-colors duration-300 ${
+        isDarkMode ? "bg-slate-950/85 border-slate-900/80" : "bg-white/85 border-slate-200/80"
+      }`}>
+        <div className="flex items-center space-x-3.5">
+          {/* Custom brand launcher icon */}
+          <div className="relative group">
+            <div className={`absolute -inset-1 rounded-2xl bg-gradient-to-r from-indigo-500/20 via-sky-500/20 to-emerald-500/20 blur opacity-75 group-hover:opacity-100 transition duration-300`} />
+            <div className={`relative w-11 h-11 rounded-2xl flex items-center justify-center text-white font-extrabold shadow-sm transition ${activeThemeProps.primary}`}>
+              <SelectedIconComp className="h-5.5 w-5.5 animate-pulse duration-[4000ms]" />
+            </div>
           </div>
-          <div className="flex flex-col">
+          <div>
             <div className="flex items-center gap-2">
-              <span className="text-base font-bold tracking-tight text-slate-900">PromptLift Studio</span>
-              <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[9px] font-extrabold rounded uppercase tracking-wide">
-                Stable v4.2
+              <span className="text-md font-bold font-display tracking-tight leading-none">{customAppName}</span>
+              <span className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest rounded-lg border ${activeThemeProps.badge}`}>
+                Pro Core
               </span>
             </div>
-            <p className="text-[10px] text-slate-400 font-medium">Enterprise prompt architectures mapped dynamically</p>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.15em] mt-1">Material Monet System</p>
           </div>
         </div>
 
-        {/* Current Info Panel */}
-        <div className="hidden md:flex items-center space-x-6 text-xs text-slate-500">
-          <div className="flex items-center space-x-2">
-            <Clock className="w-3.5 h-3.5 text-slate-400" />
-            <span className="font-mono text-[11px]">UTC: 2026-06-10 10:52</span>
-          </div>
-          <div className="flex items-center space-x-2 bg-indigo-50/50 px-3 py-1 rounded-xl border border-indigo-100/30">
-            <User className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="font-semibold text-slate-700">Developer Access</span>
-          </div>
+        {/* Global Control Station */}
+        <div className="flex items-center space-x-3">
+          
+          {/* Theme Mode Dark/Light Toggle */}
+          <button
+            id="dark-mode-toggle-btn"
+            onClick={() => { triggerHaptic(); setIsDarkMode(!isDarkMode); }}
+            className={`p-2.5 rounded-2xl border transition duration-200 cursor-pointer ${
+              isDarkMode 
+                ? "bg-slate-900 border-slate-800 text-amber-400 hover:text-amber-300" 
+                : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200"
+            }`}
+            title={isDarkMode ? "Active Theme: Dark Mode" : "Active Theme: Light Mode"}
+          >
+            {isDarkMode ? <Sun className="w-4 h-4 animate-spin-slow" /> : <Moon className="w-4 h-4" />}
+          </button>
         </div>
       </header>
-      )}
 
-      {/* DUAL WORKSPACE SPLIT: LEFT DESKTOP ANALYTICS & BLUEPRINT, RIGHT INTERACTIVE PHONE EMULATOR */}
-      <div className={isNativeMode ? "flex-1 flex flex-col w-full h-full justify-center items-center overflow-y-auto" : "flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 p-4 lg:p-10 max-w-7xl w-full mx-auto overflow-y-auto"}>
+      {/* CORE SPLIT WORKSPACE STREAM */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 z-10">
         
-        {/* LEFT COLUMN: DESKTOP PROMPT PLATFORM WORKSPACE - Occupies 7 columns */}
-        {!isNativeMode && (
-          <div className="lg:col-span-7 flex flex-col space-y-6">
+        {/* LEFT COMPONENT COLUMN (5 columns) */}
+        <div className="lg:col-span-5 flex flex-col space-y-6">
           
-          {/* Header Description & Action Info */}
-          <div className="bg-slate-900 text-white p-6 rounded-3xl relative overflow-hidden shadow-lg shadow-slate-900/10">
-            <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none transform translate-x-4 -translate-y-4">
-              <Cpu className="w-48 h-48" />
-            </div>
-            <div className="relative z-10 space-y-2">
-              <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] uppercase font-bold tracking-wider">
-                <Sparkles className="w-3 h-3 mr-1" /> Professional Polish Theme Active
-              </div>
-              <h2 className="text-xl font-bold tracking-tight">Android Prompt Refinement Engine</h2>
-              <p className="text-xs text-slate-300 leading-relaxed max-w-xl">
-                Improve instruction clarity, reduce hallucination, scale multi-turn performance, and test prompt structures seamlessly inside a fully interactive simulation environment.
-              </p>
-            </div>
-          </div>
-
-          {/* Quick error state container inside layout */}
+          {/* Quick Error Message Banner */}
           {errorText && (
-            <div className="bg-rose-50 border border-rose-200 p-4 rounded-2xl flex items-start space-x-3 text-xs text-rose-800 animate-slide-in">
+            <div className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 p-4.5 rounded-3xl flex items-start space-x-3 text-xs text-rose-800 dark:text-rose-300">
               <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold">Enhancement Failed: </span>
-                <span>{errorText}</span>
+                <span className="font-extrabold uppercase block tracking-wider text-[10px] mb-0.5">Execution Alert</span>
+                <p className="leading-relaxed font-semibold">{errorText}</p>
               </div>
             </div>
           )}
 
-          {/* TWO DOCK PANELS: ACTIVE ORIGINAL INPUT & REAL-TIME COMPILED PREVIEW */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            
-            {/* 1. ORIGINAL DRAFT PROMPT WINDOW */}
-            <div className="md:col-span-5 flex flex-col bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center">
-                  <span className="w-2 h-2 rounded-full bg-slate-300 mr-1.5 animate-pulse" />
-                  Draft Input
-                </h3>
-                <span className="text-[10px] text-slate-400 font-mono italic">Chars: {prompt.length}</span>
-              </div>
-              
-              <div className="flex-1 flex flex-col">
-                <textarea
-                  id="desktop-input-draft"
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  placeholder="Paste raw draft concept..."
-                  className="w-full flex-1 bg-slate-50/50 hover:bg-slate-50 focus:bg-white p-3.5 rounded-xl border border-slate-200/60 focus:border-indigo-500 outline-none text-xs font-medium text-slate-700 leading-relaxed resize-none transition min-h-[140px]"
-                />
-              </div>
-
-              {/* Status Badge */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[9px] rounded border border-slate-200/55 font-medium uppercase">
-                  {llmTarget} Optimization
-                </span>
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[9px] rounded border border-slate-200/55 font-medium uppercase">
-                  {tone}
-                </span>
+          {/* Prompt Entry Box (Concept Draft) */}
+          <div className={`p-6 rounded-3xl border transition-all ${
+            isDarkMode ? "bg-slate-900/50 border-slate-850" : "bg-white border-slate-200"
+          }`}>
+            <div className="flex items-center justify-between mb-3.5">
+              <h3 className="text-xs font-bold font-display uppercase tracking-widest text-slate-400 flex items-center">
+                <span className={`w-2 h-2 rounded-full mr-2.5 bg-indigo-500`} />
+                1. Entry Concept Draft
+              </h3>
+              <div className="text-[10px] text-slate-400 font-bold bg-slate-500/5 px-2 py-0.5 rounded-lg border border-slate-500/10">
+                {prompt.length} Characters
               </div>
             </div>
 
-            {/* 2. OPTIMIZED REAL-TIME COMPILED ARCHITECTURE PREVIEW */}
-            <div className="md:col-span-7 flex flex-col bg-white border border-slate-200 rounded-2xl p-5 shadow-md border-t-4 border-t-indigo-600 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center">
-                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 mr-2" />
-                  Optimized Blueprint Code
-                </h3>
-                <span className="text-[10px] font-extrabold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                  Compiled &amp; Active
-                </span>
-              </div>
+            <textarea
+              id="draft-original-prompt"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="What would you like the AI to execute? Provide your draft concept here..."
+              className={`w-full p-4 rounded-2xl text-xs font-medium outline-none transition resize-none min-h-[140px] focus:ring-2 ${activeThemeProps.focus} ${
+                isDarkMode 
+                  ? "bg-slate-950 border-slate-850 text-slate-200" 
+                  : "bg-slate-50 border-slate-200 text-slate-800"
+              }`}
+            />
 
-              {/* Blueprint Text block */}
-              <div className="flex-1 bg-slate-900 text-slate-200 p-4 rounded-xl font-mono text-[11px] leading-relaxed max-h-[180px] overflow-y-auto whitespace-pre-wrap select-text border border-slate-800">
-                {compiledPromptValue}
+            {/* Premium Capsule Presets */}
+            <div className="mt-4 space-y-2.5">
+              <span className="text-[9.5px] font-bold text-slate-450 uppercase tracking-widest block">Quick Optimization Starters</span>
+              <div className="grid grid-cols-2 gap-2">
+                {TEMPLATES.map((item, idx) => (
+                  <button
+                    key={idx}
+                    id={`preset-card-${idx}`}
+                    onClick={() => {
+                      triggerHaptic();
+                      setPrompt(item.prompt);
+                      setLlmTarget(item.target);
+                      setTone(item.tone);
+                      setFramework(item.framework);
+                    }}
+                    className={`p-3 rounded-xl text-left border text-[11px] font-bold transition duration-200 hover:-translate-y-0.5 cursor-pointer truncate ${
+                      isDarkMode 
+                        ? "bg-slate-950 border-slate-850 hover:border-slate-700 text-slate-300" 
+                        : "bg-slate-50/50 border-slate-200/60 hover:bg-slate-100 text-slate-750"
+                    }`}
+                  >
+                    <div className="truncate mb-0.5">{item.title}</div>
+                    <span className="text-[8.5px] text-slate-400 font-bold uppercase tracking-wider">{item.target} &bull; {item.tone}</span>
+                  </button>
+                ))}
               </div>
+            </div>
+          </div>
 
-              {/* Interactive Values Injector for Quick Tweaking inside Desktop Side */}
-              {variables.length > 0 && (
-                <div className="space-y-2 pt-1 border-t border-slate-100">
-                  <div className="flex items-center space-x-1">
-                    <Sliders className="w-3 h-3 text-indigo-500" />
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Adjust Desktop Values</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {variables.map(item => (
-                      <div key={item} className="flex flex-col space-y-0.5">
-                        <span className="text-[9px] font-bold text-slate-400 truncate">[{item}]</span>
-                        <input
-                          type="text"
-                          id={`desktop-var-${item}`}
-                          value={variableValues[item] || ""}
-                          onChange={(e) => setVariableValues(prev => ({ ...prev, [item]: e.target.value }))}
-                          placeholder={`Value...`}
-                          className="p-1 px-2 border border-slate-200 text-[10px] font-medium rounded-lg bg-slate-50/70 focus:bg-white outline-none w-full"
-                        />
+          {/* Tuning Customizer Box */}
+          <div className={`p-6 rounded-3xl border transition-all ${
+            isDarkMode ? "bg-slate-900/50 border-slate-850" : "bg-white border-slate-200"
+          }`}>
+            <h3 className="text-xs font-bold font-display uppercase tracking-widest text-slate-400 flex items-center mb-4">
+              <Sliders className="w-4 h-4 mr-2 text-indigo-500" />
+              2. Tune Monet Architecture
+            </h3>
+
+            {/* Model Target Selectors */}
+            <div className="space-y-2">
+              <span className="text-[10px] font-bold text-slate-450 uppercase tracking-widest block">Target System Model</span>
+              <div className="grid grid-cols-2 gap-2">
+                {(["gemini", "chatgpt", "claude", "midjourney"] as const).map((tgt) => {
+                  const isSel = llmTarget === tgt;
+                  return (
+                    <button
+                      key={tgt}
+                      id={`tune-target-${tgt}`}
+                      onClick={() => { triggerHaptic(); setLlmTarget(tgt); }}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold uppercase tracking-wider transition duration-150 cursor-pointer ${
+                        isSel 
+                          ? isDarkMode 
+                            ? "bg-indigo-600/20 border-indigo-500 text-indigo-250 font-bold" 
+                            : "bg-slate-905 border-slate-950 text-white font-bold bg-slate-900"
+                          : isDarkMode
+                          ? "bg-slate-950 border-slate-850 text-slate-400 hover:text-slate-200"
+                          : "bg-slate-50 border-slate-150 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {tgt === "chatgpt" ? "ChatGPT" : tgt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Persona tone selector */}
+            <div className="space-y-2 mt-4">
+              <span className="text-[10px] font-bold text-slate-450 uppercase tracking-widest block">Communication Persona Tone</span>
+              <div className="flex flex-wrap gap-1.5">
+                {["professional", "technical", "creative", "friendly", "concise"].map((tItem) => {
+                  const isSel = tone === tItem;
+                  return (
+                    <button
+                      key={tItem}
+                      id={`tone-chip-${tItem}`}
+                      onClick={() => { triggerHaptic(); setTone(tItem); }}
+                      className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold uppercase tracking-wider transition cursor-pointer ${
+                        isSel 
+                          ? isDarkMode 
+                            ? "bg-indigo-500/20 border-indigo-400 text-indigo-300" 
+                            : "bg-indigo-50 border-indigo-400 text-indigo-805"
+                          : isDarkMode
+                          ? "bg-slate-950 border-slate-850 text-slate-400"
+                          : "bg-slate-50 border-slate-150 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {tItem}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Structural Custom Frameworks */}
+            <div className="space-y-2 mt-4">
+              <span className="text-[10px] font-bold text-slate-450 uppercase tracking-widest block">Prompt Structural Archetype</span>
+              <div className="space-y-2">
+                {[
+                  { id: "role_action", title: "Role, Constraint & Objectives Blueprint", desc: "Sets a principal persona with exact barriers" },
+                  { id: "few_shot", title: "Few-Shot Dynamic Logic Frame", desc: "Synthesizes input-examples variables" },
+                  { id: "academic", title: "Academic Rigor & Inquiry Structure", desc: "Integrates research thesis, methodology, and citations" },
+                  { id: "none", title: "Organic Unified Structure Layout", desc: "No predefined boundaries, natural layout" }
+                ].map((item) => {
+                  const isSel = framework === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      id={`struct-arch-${item.id}`}
+                      onClick={() => { triggerHaptic(); setFramework(item.id as PromptFramework); }}
+                      className={`w-full p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer ${
+                        isSel 
+                          ? isDarkMode 
+                            ? "bg-indigo-950/40 border-indigo-500 text-indigo-200 shadow-xs ring-1 ring-indigo-500/50 scale-[1.01]" 
+                            : "bg-indigo-50/40 border-indigo-500 text-slate-900 shadow-sm ring-1 ring-indigo-500/40 scale-[1.01]"
+                          : isDarkMode 
+                          ? "bg-slate-950 border-slate-850 text-slate-400 hover:border-slate-800 hover:text-slate-350" 
+                          : "bg-slate-50 border-slate-150 text-slate-650 hover:bg-slate-100/50 hover:text-slate-800"
+                      }`}
+                    >
+                      <div className="flex items-start space-x-3">
+                        <div className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 transition-all ${
+                          isSel 
+                            ? "border-indigo-500 bg-indigo-500 text-white" 
+                            : "border-slate-300 dark:border-slate-700 bg-transparent"
+                        }`}>
+                          {isSel && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <div className={`text-[11.5px] font-bold block transition-colors ${isSel ? "text-indigo-650 dark:text-indigo-300" : "text-slate-750 dark:text-slate-350"}`}>{item.title}</div>
+                          <div className={`text-[9.5px] transition-colors mt-0.5 ${isSel ? "text-indigo-650/70 dark:text-indigo-300/70" : "text-slate-400 dark:text-slate-500"}`}>{item.desc}</div>
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-          </div>
-
-          {/* ANALYTICS BAR METRICS */}
-          <div className="grid grid-cols-3 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between hover:border-slate-300 transition">
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Clarity Score</span>
-              <span className="text-xl font-bold text-indigo-600 mt-1 flex items-baseline">
-                98% <span className="text-[10px] text-emerald-500 font-semibold ml-1">Excellent</span>
-              </span>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between hover:border-slate-300 transition">
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Context Depth</span>
-              <span className="text-xl font-bold text-indigo-600 mt-1">High</span>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between hover:border-slate-300 transition">
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Estimated Grade</span>
-              <span className="text-xl font-bold text-indigo-600 mt-1 flex items-baseline">
-                A+ <span className="text-[9px] text-slate-400 font-normal ml-1">optimized</span>
-              </span>
-            </div>
-          </div>
-
-          {/* DESKTOP DESCRIPTIVE METRIC ACCORDION & TIPS */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-3.5">
-            <div className="flex items-center space-x-1.5 text-slate-700 font-bold text-xs">
-              <BookOpen className="w-4 h-4 text-indigo-500" />
-              <span>Prompt Architecture Advice</span>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600 leading-normal">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                <span className="font-bold text-slate-800 block mb-0.5">🚀 Variable Injections</span>
-                <span>By typing parameters in brackets such as <code className="font-mono bg-white/70 px-1 text-slate-700">[parameter]</code>, our platform generates instant interactive forms in the phone simulation for instant testing.</span>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                <span className="font-bold text-slate-800 block mb-0.5">🧠 Optimized Reasoner</span>
-                <span>Each LLM optimization has physical changes: Gemini prioritizes logical bracket tags, Claude focuses on contextual boundaries, ChatGPT prefers direct commands.</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
+
+            {/* Trigger Button */}
+            <div className="pt-4 mt-2">
+              <button
+                id="optimize-trigger-btn"
+                onClick={handleEnhance}
+                disabled={isLoading || !prompt.trim()}
+                className={`w-full py-3.5 px-4 rounded-xl font-bold font-display text-xs tracking-wider uppercase text-white shadow-md active:scale-98 transition flex items-center justify-center space-x-2 cursor-pointer ${
+                  !prompt.trim()
+                    ? "bg-slate-300 dark:bg-slate-800 shadow-none cursor-not-allowed text-slate-500 dark:text-slate-600"
+                    : isLoading
+                    ? "bg-slate-800 dark:bg-slate-700 cursor-wait animate-pulse"
+                    : `${activeThemeProps.buttonStyle} shadow-indigo-550/10`
+                }`}
+              >
+                {isLoading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    <span>Processing Architecture...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 animate-pulse mr-1" />
+                    <span>Assemble &amp; Compile Prompt Blueprint</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
-          {/* Desktop History Archive quick references */}
+          {/* Revision Archive History */}
           {history.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                <div className="flex items-center space-x-1.5">
-                  <History className="w-4 h-4 text-slate-500" />
-                  <span>Desktop History Panel</span>
-                </div>
-                <button 
-                  id="clear-desktop-hist-btn"
+            <div className={`p-6 rounded-3xl border transition-all ${
+              isDarkMode ? "bg-slate-900/50 border-slate-850" : "bg-white border-slate-200"
+            }`}>
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-bold font-display uppercase tracking-widest text-slate-400 flex items-center">
+                  <History className="w-3.5 h-3.5 mr-2" />
+                  Revision History
+                </span>
+                <button
+                  id="wipe-archive-btn"
                   onClick={clearHistory}
-                  className="text-[10px] text-rose-500 hover:text-rose-700 hover:underline"
+                  className="text-[10px] text-rose-500 font-bold hover:underline flex items-center cursor-pointer"
                 >
-                  Clear All
+                  <Trash2 className="w-3 h-3 mr-1" />
+                  Wipe Archive
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {history.map((item) => (
+              <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto scrollbar-thin">
+                {history.map((hItem) => (
                   <button
-                    key={item.id}
-                    id={`desktop-hist-item-${item.id}`}
-                    onClick={() => handleApplyHistory(item)}
-                    className="flex items-start p-2.5 bg-slate-50/50 hover:bg-slate-50 border border-slate-100 rounded-xl text-left transition group"
+                    key={hItem.id}
+                    id={`revision-h-${hItem.id}`}
+                    onClick={() => handleApplyHistory(hItem)}
+                    className={`flex items-start justify-between p-3 rounded-xl border text-left transition duration-150 cursor-pointer ${
+                      isDarkMode 
+                        ? "bg-slate-950 border-slate-850 hover:bg-slate-900" 
+                        : "bg-slate-50/50 border-slate-100 hover:bg-slate-100/80"
+                    }`}
                   >
-                    <div className="mr-2 px-1.5 py-0.5 rounded bg-white text-[9px] font-semibold text-slate-500 uppercase border border-slate-200/50">
-                      {item.llmTarget}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-[11px] font-bold text-slate-700 block truncate group-hover:text-indigo-600 leading-tight">
-                        {item.originalPrompt}
+                    <div className="min-w-0 flex-1 pr-4">
+                      <span className="text-xs font-bold block truncate text-slate-750 dark:text-slate-355">
+                        {hItem.originalPrompt}
                       </span>
-                      <span className="text-[9px] text-slate-400 select-none">{item.timestamp}</span>
+                      <span className="text-[9px] text-slate-400 font-bold uppercase tracking-wider block mt-1">
+                        {hItem.tone} &bull; {hItem.llmTarget} &bull; {hItem.framework}
+                      </span>
                     </div>
+                    <span className="text-[9px] text-slate-400 font-mono flex-shrink-0 bg-slate-500/5 px-1.5 py-0.5 rounded uppercase leading-none">{hItem.timestamp}</span>
                   </button>
                 ))}
               </div>
@@ -492,275 +694,180 @@ export default function App() {
           )}
 
         </div>
-        )}
 
-        {/* RIGHT COLUMN: INTERACTIVE LIVE PHONE SIMULATION VIEW - Occupies 5 columns */}
-        <div className={isNativeMode ? "w-full max-w-md mx-auto" : "lg:col-span-5 flex flex-col items-center justify-center"}>
+        {/* RIGHT MASTERPLATE OUTCOME COLUMN (7 columns) */}
+        <div className="lg:col-span-7 flex flex-col space-y-6">
           
-          <PhoneFrame 
-            activeTheme={activeTheme} 
-            setActiveTheme={setActiveTheme}
-            isNativeMode={isNativeMode}
-            setIsNativeMode={setIsNativeMode}
-            isDarkMode={isDarkMode}
-            setIsDarkMode={setIsDarkMode}
-            hapticsEnabled={hapticsEnabled}
-            setHapticsEnabled={setHapticsEnabled}
-          >
+          {/* THE MASTERPIECE OUTCOME SHELF */}
+          <div className={`p-6 rounded-[32px] border transition-all relative overflow-hidden shadow-lg ${
+            isDarkMode 
+              ? "bg-slate-900/60 border-slate-850" 
+              : "bg-white border-slate-205"
+          }`} id="master-aesthetic-board">
             
-            {/* Phone Screen App Header */}
-            <div className={`flex items-center justify-between py-3 px-1 border-b mb-3 flex-shrink-0 ${isDarkMode ? "border-slate-800" : "border-slate-200/50"}`}>
-              <div className="flex items-center space-x-2">
-                <div className={`p-1.5 rounded-lg text-white ${getThemeColorClass()}`}>
-                  <Sparkles className="h-3.5 w-3.5" />
-                </div>
-                <div>
-                  <h4 className={`text-[13px] font-extrabold leading-none ${isDarkMode ? "text-white" : "text-slate-800"}`}>PromptLifting App</h4>
-                  <span className="text-[8.5px] text-slate-400 font-semibold uppercase tracking-wider">Android Simulation</span>
-                </div>
+            {/* Top decorative gradient bar */}
+            <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-500 via-sky-500 to-emerald-500`} />
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-500/10 gap-3">
+              <div>
+                <span className="text-[9.5px] font-bold text-indigo-500 uppercase tracking-widest block mb-0.5">Structured Environment Output</span>
+                <h2 className="text-sm font-bold font-display tracking-tight flex items-center">
+                  <Cpu className="w-4 h-4 mr-2 text-indigo-500" />
+                  Optimized Blueprint Platform
+                </h2>
               </div>
 
-              <div className="flex items-center space-x-1">
-                <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-bold ${isDarkMode ? "text-indigo-300 bg-indigo-950/60" : "text-indigo-700 bg-indigo-50"}`}>
-                  PRO ACTIVE
-                </span>
+              {/* Seamless Glass tab buttons */}
+              <div className="flex bg-slate-500/5 p-1 rounded-2xl text-[11px] font-bold self-start sm:self-auto border border-slate-500/10">
+                <button
+                  id="tab-view-raw"
+                  onClick={() => setViewMode("template")}
+                  className={`px-3 py-1.5 rounded-xl transition cursor-pointer ${
+                    viewMode === "template"
+                      ? isDarkMode ? "bg-slate-800 text-white" : "bg-slate-900 text-white"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  Raw Template
+                </button>
+                <button
+                  id="tab-view-compiled"
+                  onClick={() => setViewMode("compiled")}
+                  className={`px-3 py-1.5 rounded-xl transition cursor-pointer ${
+                    viewMode === "compiled"
+                      ? isDarkMode ? "bg-slate-800 text-white" : "bg-slate-900 text-white"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  Compiled Output
+                </button>
               </div>
             </div>
 
-            {/* Android Multi-Tab Navigation pills */}
-            <div className={`flex p-1 rounded-2xl mb-4 text-[10px] font-bold overflow-x-auto whitespace-nowrap scrollbar-none flex-shrink-0 ${
-              isDarkMode ? "bg-slate-800/60" : "bg-slate-200/60"
-            }`}>
-              <button
-                id="phone-tab-enhance"
-                onClick={() => setActivePhoneTab("enhance")}
-                className={`flex-1 py-1.5 px-3 rounded-xl transition ${
-                  activePhoneTab === "enhance" 
-                    ? isDarkMode 
-                      ? "bg-slate-700 text-white shadow-xs" 
-                      : "bg-white text-slate-800 shadow-xs" 
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                1. Refinement
-              </button>
-              <button
-                id="phone-tab-result"
-                onClick={() => setActivePhoneTab("result")}
-                className={`flex-1 py-1.5 px-3 rounded-xl transition ${
-                  activePhoneTab === "result" 
-                    ? isDarkMode 
-                      ? "bg-slate-700 text-white shadow-xs" 
-                      : "bg-white text-slate-800 shadow-xs" 
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                2. Blueprint
-              </button>
-              <button
-                id="phone-tab-sandbox"
-                onClick={() => setActivePhoneTab("sandbox")}
-                className={`flex-1 py-1.5 px-3 rounded-xl transition ${
-                  activePhoneTab === "sandbox" 
-                    ? isDarkMode 
-                      ? "bg-slate-700 text-white shadow-xs" 
-                      : "bg-white text-slate-800 shadow-xs" 
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                3. Sandbox
-              </button>
-              <button
-                id="phone-tab-history"
-                onClick={() => setActivePhoneTab("history")}
-                className={`flex-1 py-1.5 px-3 rounded-xl transition ${
-                  activePhoneTab === "history" 
-                    ? isDarkMode 
-                      ? "bg-slate-700 text-white shadow-xs" 
-                      : "bg-white text-slate-800 shadow-xs" 
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                History
-              </button>
-            </div>
+            {/* Prompt Viewport Area */}
+            <div className="pt-5 space-y-5">
+                 <div className="relative">
+                {/* Float Actions */}
+                <div className="absolute top-2.5 right-2.5 z-10 flex items-center space-x-1.5">
+                  <button
+                    id="download-blueprint-json"
+                    onClick={handleDownloadJson}
+                    className={`flex items-center space-x-1 p-1.5 px-2.5 rounded-lg font-bold text-[9px] transition shadow-sm cursor-pointer ${
+                      isDarkMode 
+                        ? "bg-slate-805 text-slate-200 border border-slate-750 hover:bg-slate-750" 
+                        : "bg-white text-slate-800 border border-slate-200 hover:bg-slate-55"
+                    }`}
+                  >
+                    <Download className="h-3 w-3" />
+                    <span className="uppercase tracking-wider text-[8px] font-sans">JSON</span>
+                  </button>
 
-            {/* Simulated App screen contents switch rendering */}
-            <div className="flex-1 overflow-y-auto pr-0.5 scrollbar-thin">
-              
-              {activePhoneTab === "enhance" && (
-                <EnhancerTab
-                  prompt={prompt}
-                  setPrompt={setPrompt}
-                  llmTarget={llmTarget}
-                  setLlmTarget={setLlmTarget}
-                  tone={tone}
-                  setTone={setTone}
-                  framework={framework}
-                  setFramework={setFramework}
-                  onEnhance={handleEnhance}
-                  isLoading={isLoading}
-                  activeThemeColor={getThemeColorClass()}
-                />
-              )}
+                  <button
+                    id="copy-blueprint-clipboard"
+                    onClick={() => triggerCopy(viewMode === "template" ? enhancedResult : compiledPromptValue, "raw")}
+                    className={`flex items-center space-x-1 p-1.5 px-2.5 rounded-lg font-bold text-[9px] transition shadow-sm cursor-pointer ${
+                      isDarkMode 
+                        ? "bg-slate-805 text-slate-200 border border-slate-750 hover:bg-slate-755" 
+                        : "bg-slate-950 text-white hover:bg-slate-850"
+                    }`}
+                  >
+                    {copiedRaw ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" />
+                        <span className="text-emerald-400 font-sans uppercase tracking-wider text-[8px]">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span className="uppercase tracking-wider text-[8px] font-sans">Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
 
-              {activePhoneTab === "result" && (
-                <ResultTab
-                  originalPrompt={prompt}
-                  enhancedPrompt={enhancedResult}
-                  changesSummary={changesSummary}
-                  variables={variables}
-                  systemInstructionSuggested={systemInstructionSuggested}
-                  llmTarget={llmTarget}
-                  activeThemeColor={getThemeColorClass()}
-                  onGoToSandbox={(compiled, sysInst) => {
-                    // Update variables local copy in variableValues then set tab
-                    setActivePhoneTab("sandbox");
-                    setSandboxMessages([
-                      { id: "s1", role: "system", text: "New Sandbox playground instantiated." },
-                      { id: "s2", role: "model", text: "Ready to preview test queries. Send a query below to prompt the compiled instruction set." }
-                    ]);
-                  }}
-                />
-              )}
-
-              {activePhoneTab === "sandbox" && (
-                <div className="flex flex-col h-full space-y-4 animate-fade-in" id="phone-sandbox-container">
-                  <div className="bg-white/90 p-3 rounded-2xl border border-slate-100 flex flex-col space-y-1">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase">Active Testing Sandbox</span>
-                    <p className="text-[10px] text-slate-500 leading-normal">
-                      Simulate model responses using the configured system prompts and variables.
-                    </p>
+                {/* Simulated custom Chrome mockup wrapper */}
+                <div className={`rounded-2xl border overflow-hidden ${
+                  isDarkMode ? "bg-slate-950/80 border-slate-850" : "bg-slate-900 text-slate-100 border-transparent"
+                }`}>
+                  {/* Chrome header circles */}
+                  <div className="flex items-center space-x-1 px-3.5 py-2 bg-slate-950/30 border-b border-white/5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500/60" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500/60" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/60" />
+                    <span className="text-[8px] font-mono pl-3.5 text-slate-500/80 select-none uppercase tracking-widest">
+                      {viewMode === "template" ? "raw_prompt_blueprint.md" : "compiled_system_prompt.txt"}
+                    </span>
                   </div>
 
-                  {/* Message terminal stream inside smartphone */}
-                  <div className="bg-slate-900 rounded-3xl p-3 border border-slate-800 flex flex-col space-y-2 max-h-[290px] overflow-y-auto scrollbar-thin flex-1 min-h-[160px]">
-                    {sandboxMessages.map((msg, index) => {
-                      const isUser = msg.role === "user";
-                      const isSys = msg.role === "system";
-                      
-                      return (
-                        <div
-                          key={msg.id || index}
-                          className={`flex flex-col max-w-[85%] ${
-                            isUser ? "self-end items-end" : "self-start"
+                  {/* Document View Area */}
+                  <div 
+                    className="p-5 font-mono text-xs leading-relaxed max-h-[350px] overflow-y-auto whitespace-pre-wrap select-all font-medium"
+                    style={{ minHeight: "180px" }}
+                  >
+                    {viewMode === "template" ? enhancedResult : compiledPromptValue}
+                  </div>
+                </div>
+              </div>
+
+              {/* Dynamic Injectors Form Grid */}
+              {variables.length > 0 ? (
+                <div className={`p-5 rounded-2xl border transition ${
+                  isDarkMode ? "bg-slate-950/40 border-slate-850" : "bg-slate-50/50 border-slate-150"
+                }`}>
+                  <div className="flex items-center space-x-2 mb-3">
+                    <Sliders className="w-3.5 h-3.5 text-indigo-500" />
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Dynamic Input Variable Injectors:</span>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {variables.map((variable) => (
+                      <div key={variable} className="flex flex-col space-y-1">
+                        <span className="text-[9.5px] font-bold text-slate-450 uppercase tracking-widest flex items-center justify-between">
+                          <span>[{variable}]</span>
+                          {variableValues[variable] && <span className="text-[8.5px] text-emerald-500 font-bold lowercase italic">Inserted</span>}
+                        </span>
+                        <input
+                          type="text"
+                          id={`injector-field-${variable}`}
+                          placeholder={`Enter custom ${variable}...`}
+                          value={variableValues[variable] || ""}
+                          onChange={(e) => {
+                            setVariableValues({ ...variableValues, [variable]: e.target.value });
+                          }}
+                          className={`p-2.5 px-3.5 rounded-xl text-xs font-semibold outline-none transition focus:ring-2 ${activeThemeProps.focus} ${
+                            isDarkMode 
+                              ? "bg-slate-950 border border-slate-850 text-slate-200" 
+                              : "bg-white border border-slate-200 text-slate-800"
                           }`}
-                        >
-                          <span className={`text-[8px] font-bold uppercase tracking-wider mb-0.5 ${
-                            isUser ? "text-indigo-400" : isSys ? "text-amber-500" : "text-emerald-400"
-                          }`}>
-                            {isUser ? "You" : isSys ? "System Guard" : "Assistant Core"}
-                          </span>
-                          <div className={`p-2.5 rounded-2xl text-[10.5px] leading-relaxed break-words font-mono ${
-                            isUser 
-                              ? "bg-indigo-600 text-white rounded-tr-none" 
-                              : isSys
-                              ? "bg-amber-950/40 text-amber-200 border border-amber-900/40 rounded-tl-none font-sans"
-                              : "bg-slate-850 text-slate-200 border border-slate-800 rounded-tl-none"
-                          }`}>
-                            {msg.text}
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {isSandboxLoading && (
-                      <div className="flex items-center space-x-2 text-[10px] text-slate-400 italic p-1">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce" />
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce delay-100" />
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce delay-200" />
-                        <span>Generating response...</span>
+                        />
                       </div>
-                    )}
-                  </div>
-
-                  {/* Submission form */}
-                  <div className="flex items-center space-x-1.5 pt-1">
-                    <input
-                      type="text"
-                      id="sandbox-input-box"
-                      value={sandboxInput}
-                      onChange={(e) => setSandboxInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleSendSandbox();
-                      }}
-                      placeholder="Input message variable test..."
-                      className="flex-1 bg-white p-2.5 px-3 rounded-2xl border border-slate-200 focus:border-indigo-500 text-[11px] font-medium outline-none transition"
-                    />
-                    <button
-                      id="sandbox-send-btn"
-                      onClick={handleSendSandbox}
-                      disabled={isSandboxLoading || !sandboxInput.trim()}
-                      className={`p-2.5 rounded-xl text-white ${getThemeColorClass()} hover:brightness-105 active:scale-95 disabled:bg-slate-350 transition flex items-center justify-center`}
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                    </button>
+                    ))}
                   </div>
                 </div>
-              )}
-
-              {activePhoneTab === "history" && (
-                <div className="flex flex-col space-y-3 animate-fade-in" id="phone-history-container">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">History Log</span>
-                    {history.length > 0 && (
-                      <button
-                        id="phone-clear-history-btn"
-                        onClick={clearHistory}
-                        className="text-[9px] text-rose-500 font-bold hover:underline"
-                      >
-                        Delete Logs
-                      </button>
-                    )}
-                  </div>
-
-                  {history.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-10 px-4 text-center bg-white/70 rounded-2xl border border-slate-100/50">
-                      <History className="h-8 w-8 text-slate-350 mb-2" />
-                      <span className="text-xs font-bold text-slate-600 block">No History Discovered</span>
-                      <p className="text-[10px] text-slate-400 mt-1 max-w-xs leading-normal">
-                        Your optimized prompts will appear here for one-click reload.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col space-y-2">
-                      {history.map((item) => (
-                        <button
-                          key={item.id}
-                          id={`phone-history-item-${item.id}`}
-                          onClick={() => handleApplyHistory(item)}
-                          className="flex flex-col items-start p-3 bg-white hover:bg-slate-50 border border-slate-100 rounded-2xl transition text-left relative group select-text"
-                        >
-                          <div className="flex items-center justify-between w-full mb-1">
-                            <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase ${
-                              item.llmTarget === "gemini" ? "bg-blue-50 text-blue-700 border border-blue-100" : "bg-slate-100 text-slate-700"
-                            }`}>
-                              {item.llmTarget}
-                            </span>
-                            <span className="text-[8.5px] text-slate-400 font-medium">{item.timestamp}</span>
-                          </div>
-                          
-                          <p className="text-xs text-slate-700 font-semibold truncate w-full mb-0.5">
-                            {item.originalPrompt}
-                          </p>
-
-                          <div className="flex items-center text-[9px] text-slate-400 mt-1">
-                            <span>Framework: <code className="font-mono">{item.framework}</code></span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              ) : (
+                <div className="text-[10.5px] text-slate-400 text-center py-2 bg-slate-500/5 rounded-xl border border-dashed border-slate-500/10 italic">
+                  Include words in brackets like [variable_name] in your prompt draft to generate responsive floating forms here.
                 </div>
               )}
-
             </div>
+          </div>
 
-          </PhoneFrame>
+
 
         </div>
 
-      </div>
+      </main>
+
+      {/* PLATFORM FOOTER */}
+      <footer className={`h-14 border-t px-6 flex items-center justify-between text-[10px] text-slate-400 font-bold uppercase tracking-widest transition-colors ${
+        isDarkMode ? "bg-slate-950 border-slate-900/80" : "bg-white border-slate-200"
+      }`}>
+        <div className="flex items-center space-x-2">
+          <SelectedIconComp className="w-3.5 h-3.5 text-indigo-500" />
+          <span>{customAppName} &bull; Creative Monet Slate</span>
+        </div>
+        <span>&bull; Stable Client Execution &bull; Built with utmost clarity</span>
+      </footer>
 
     </div>
   );

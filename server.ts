@@ -13,6 +13,18 @@ const PORT = 3000;
 // Set up server-side parsing
 app.use(express.json());
 
+// Enable CORS for native clients and cross-origin WebViews
+app.use((req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, PATCH, DELETE");
+  res.setHeader("Access-Control-Allow-Headers", "X-Requested-With,content-type,Authorization");
+  if (req.method === "OPTIONS") {
+    res.sendStatus(200);
+    return;
+  }
+  next();
+});
+
 // Initialize Gemini Client safely
 const getGeminiClient = (): GoogleGenAI => {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -127,6 +139,22 @@ Context: Input parameters with variables populated.
 Expected Output: [An elite ${tone} response executing the task with details]`;
 
     systemInstructionSuggested = `You are a few-shot learning optimizer specialized in executing ${tone} examples.`;
+  } else if (framework === "academic") {
+    enhancedPrompt = `# Academic Research Prospectus & Inquiry Frame
+
+## 1. Context & Theoretical Foundation
+You are operating within an academic and scholarly research context. The main core focus area is: "${prompt}"
+
+## 2. Dynamic Variables & Grounding Parameters
+Please incorporate these parameters rigorously in your analysis and review:
+${variableInjectionsText}
+
+## 3. Methodological Demands & Critique
+- Apply standard peer-reviewed literature rigor to outline analytical arguments.
+- Formulate a clear tentative thesis statement or research hypothesis based on the topic.
+- Ensure strict academic tone, highlighting limitations, objective reasoning, and structured citation suggestions.`;
+
+    systemInstructionSuggested = `You are an elite academic editor and methodology consultant aiding in rigorous peer-review grade designs.`;
   } else {
     // standard / organic
     enhancedPrompt = `### Objective & Tone: ${tone.toUpperCase()}
@@ -189,6 +217,7 @@ You must analyze the user's target LLM, requested tone, and prompt engineering f
 Framework Guidelines:
 - 'role_action': Structure the prompt clearly using headers like "## Role", "## Context", "## Objective", "## Constraints", and "## Output Format".
 - 'few_shot': Provide a clean template that includes 1-2 powerful placeholders for "### Input Example" and "### Expected Output Example".
+- 'academic': Structure the prompt formally with a rigorous academic style, incorporating sections for dynamic research hypotheses, literature foundations, methodology details, and citations/APA templates.
 - 'none': Structure it organically in a highly readable, clear, numbered or bulleted fashion, with vivid descriptions.
 
 Target LLM Tuning:

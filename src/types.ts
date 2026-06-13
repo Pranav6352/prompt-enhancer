@@ -25,5 +25,5 @@ export interface ChatMessage {
 }
 
 export type LLMTarget = "gemini" | "chatgpt" | "claude" | "midjourney";
-export type PromptFramework = "role_action" | "few_shot" | "none";
+export type PromptFramework = "role_action" | "few_shot" | "academic" | "none";
 export type ThemePalette = "teal" | "lavender" | "crimson" | "charcoal" | "forest";

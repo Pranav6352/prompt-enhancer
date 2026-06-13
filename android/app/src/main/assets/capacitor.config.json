@@ -1,0 +1,8 @@
+{
+	"appId": "com.aipromptenhancer.app",
+	"appName": "AI Prompt Enhancer",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	}
+}
