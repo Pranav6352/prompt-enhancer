@@ -1,6 +1,6 @@
 {
-  "name": "AI Prompt Enhancer",
-  "description": "An interactive Android-styled AI prompt engineering suite. Features structural enhancements, multi-LLM optimization, tone tuning, variable injection, and visual comparisons.",
+  "name": "Prompt Enhancer",
+  "description": "Turn a draft into a reusable prompt with optional Gemini enhancement, editable variables and offline templates for web and Android.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
