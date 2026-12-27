@@ -1,7 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
-import { field, instructions, InvalidRequest, localEnhance, readDraft, validateResult, variables } from "../shared/engine";
-import { localAutocorrect } from "../shared/autocorrect";
-import { nvidiaFailureMessage } from "./nvidia";
+import { field, instructions, InvalidRequest, localEnhance, readDraft, validateResult, variables } from "../shared/engine.js";
+import { localAutocorrect } from "../shared/autocorrect.js";
+import { nvidiaFailureMessage } from "./nvidia.js";
 
 export type Generate = (system: string, user: string, json?: boolean) => Promise<string>;
 const missing = "No NVIDIA key on this server. Used offline rules.";

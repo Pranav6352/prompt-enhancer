@@ -1,4 +1,4 @@
-import type { Generate } from "./routes";
+import type { Generate } from "./routes.js";
 
 export const DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";

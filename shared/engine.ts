@@ -1,4 +1,4 @@
-import { frameworks, initialDraft, targets, tones, type Draft, type Result } from "./types";
+import { frameworks, initialDraft, targets, tones, type Draft, type Result } from "./types.js";
 
 export class InvalidRequest extends Error {}
 export function field(value: unknown, label: string, limit: number, required = false) {

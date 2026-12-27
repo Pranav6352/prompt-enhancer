@@ -1,8 +1,8 @@
 import express from "express";
 import path from "node:path";
 import dotenv from "dotenv";
-import { createApp } from "./routes";
-import { nvidiaProvider, DEFAULT_NVIDIA_MODEL } from "./nvidia";
+import { createApp } from "./routes.js";
+import { nvidiaProvider, DEFAULT_NVIDIA_MODEL } from "./nvidia.js";
 
 dotenv.config({path: [".env.local", ".env"], quiet: true});
 const key = process.env.NVIDIA_API_KEY?.trim();

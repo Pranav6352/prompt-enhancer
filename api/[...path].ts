@@ -1,5 +1,5 @@
-import { createApp } from "../backend/routes";
-import { DEFAULT_NVIDIA_MODEL, nvidiaProvider } from "../backend/nvidia";
+import { createApp } from "../backend/routes.js";
+import { DEFAULT_NVIDIA_MODEL, nvidiaProvider } from "../backend/nvidia.js";
 
 const key = process.env.NVIDIA_API_KEY?.trim();
 const origins = process.env.ALLOWED_ORIGINS?.split(",").map(origin => origin.trim());
