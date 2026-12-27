@@ -1,5 +1,7 @@
 # Prompt Enhancer
 
+**Live website:** [prompt-enhancer-sandy-delta.vercel.app](https://prompt-enhancer-sandy-delta.vercel.app/)
+
 Turn a draft into a reusable prompt, fill in variables and test the result. The same React interface runs in a browser and in a Capacitor Android app. An Express backend optionally connects to NVIDIA.
 
 ## Project structure
